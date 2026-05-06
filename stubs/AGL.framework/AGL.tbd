@@ -1,0 +1,9 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-macos ]
+install-name:    '/System/Library/Frameworks/AGL.framework/Versions/A/AGL'
+current-version: 1
+exports:
+  - targets:     [ arm64-macos ]
+    symbols:     [ _AGLChoosePixelFormat, _AGLDestroyContext, _AGLDestroyPixelFormat, _AGLGetCurrentContext, _AGLSetCurrentContext, _AGLSetWindowRef ]
+...
