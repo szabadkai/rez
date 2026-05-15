@@ -44,6 +44,8 @@ QT_END_NAMESPACE
 
 namespace cppSlicer {
 
+class MeshViewer;
+
 class MainWindow : public QMainWindow {
     // Q_OBJECT is a mandatory macro for any class that uses Qt signals/slots.
     // It triggers the Meta-Object Compiler (moc) to generate boilerplate code
@@ -88,6 +90,7 @@ private:
     // We never call `delete` on these directly.
 
     QLabel*        m_fileLabel     = nullptr;  // shows current file name
+    MeshViewer*    m_meshViewer    = nullptr;  // interactive 3D mesh preview
     QDoubleSpinBox* m_thicknessBox = nullptr;  // slice thickness in mm
     QSpinBox*      m_resolutionBox = nullptr;  // output image width in px
     QLineEdit*     m_outDirEdit    = nullptr;  // output directory path

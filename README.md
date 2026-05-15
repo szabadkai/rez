@@ -17,20 +17,23 @@ Built primarily as a **learning aid**: every file is commented line-by-line expl
 5. [Build instructions](#build-instructions)
 6. [macOS AGL workaround](#macos-agl-workaround)
 7. [Usage](#usage)
-8. [Static analysis with clang-tidy](#static-analysis-with-clang-tidy)
-9. [Concepts covered](#concepts-covered)
+8. [Known limitations](#known-limitations)
+9. [Tests](#tests)
+10. [Static analysis with clang-tidy](#static-analysis-with-clang-tidy)
+11. [Concepts covered](#concepts-covered)
 
 ---
 
 ## What it does
 
 ```
-[ Open STL / OBJ ]  →  [ Slice at Z intervals ]  →  [ Render to PNG ]
+[ Open STL / OBJ ]  →  [ Preview mesh ]  →  [ Slice at Z intervals ]  →  [ Render to PNG ]
 ```
 
 1. **Load** a binary or ASCII STL file, or a Wavefront OBJ file.
-2. **Slice** — cut the mesh with a series of horizontal planes spaced `thickness` mm apart. Each plane that intersects the mesh produces a set of line segments tracing the cross-section boundary.
-3. **Render** — chain the segments into polylines and draw them onto a white canvas with Qt's `QPainter`. Save each layer as `slice_00000.png`, `slice_00001.png`, etc.
+2. **Preview** — inspect the loaded mesh in a simple orbit/pan/zoom viewport.
+3. **Slice** — cut the mesh with a series of horizontal planes spaced `thickness` mm apart. Each plane that intersects the mesh produces a set of line segments tracing the cross-section boundary.
+4. **Render** — chain the segments into polylines and draw them onto a black SLA-style canvas with Qt's `QPainter`. Save each layer as `slice_00000.png`, `slice_00001.png`, etc.
 
 Everything heavy (slicing + saving hundreds of files) runs on a background thread via `QtConcurrent` so the UI never freezes.
 
@@ -47,6 +50,8 @@ cppSlicer/
 └── src/
     ├── main.cpp            ← entry point: QApplication + event loop
     ├── mesh.h / mesh.cpp   ← Vec3, Triangle, BoundingBox, STL/OBJ loaders
+    ├── arcballcamera.h / arcballcamera.cpp  ← orbit/pan/zoom camera math
+    ├── meshviewer.h / meshviewer.cpp        ← educational 3D mesh preview
     ├── slicer.h / slicer.cpp        ← plane-triangle intersection algorithm
     ├── slicerenderer.h / slicerenderer.cpp  ← segment chaining + QPainter
     └── mainwindow.h / mainwindow.cpp        ← Qt Widgets UI + threading
@@ -57,6 +62,9 @@ cppSlicer/
 ```
 Mesh::loadSTL / loadOBJ
     fills  std::vector<Triangle>  and a BoundingBox
+
+MeshViewer
+    projects mesh vertices through ArcballCamera matrices → paints preview triangles
 
 Slicer::slice
     for each Z plane, tests every Triangle → emits Segment{a, b}
@@ -87,31 +95,37 @@ Two file formats parsed from scratch:
 - **STL ASCII** — teaches line-by-line parsing with `std::getline` and `std::istringstream`.
 - **OBJ via tinyobjloader** — shows how to consume a third-party header-only library and map its output to your own types.
 
-### 4. `src/slicer.h` — algorithm types (55 lines)
+### 4. `src/arcballcamera.h` + `src/arcballcamera.cpp` — viewport camera
+Introduces a turntable/orbit camera: yaw, pitch, distance, target point, view matrix, projection matrix, panning, zooming, and fitting the camera to a mesh bounding box.
+
+### 5. `src/meshviewer.h` + `src/meshviewer.cpp` — 3D preview
+Shows a compact GPU rendering pipeline. Mesh triangles are expanded into a vertex buffer, transformed by a GLSL vertex shader, depth-tested by OpenGL, and lit with a small fragment shader.
+
+### 6. `src/slicer.h` — algorithm types (55 lines)
 Introduces `Segment`, `Layer`, `SliceParams`, and the `Slicer` class interface. The comment block at the top of the header explains the signed-distance intersection math before you see any code.
 
-### 5. `src/slicer.cpp` — the core algorithm (130 lines)
+### 7. `src/slicer.cpp` — the core algorithm (130 lines)
 Read the large `MATHEMATICAL BACKGROUND` block at the top first — it explains the geometry with ASCII diagrams. Then follow:
 - `lerp()` — the interpolation helper
 - `intersectTriangle()` — handles all 7 vertex-sign combinations
 - `Slicer::slice()` — the outer Z-plane loop with the cheap early-exit optimisation
 
-### 6. `src/slicerenderer.h` — renderer types (55 lines)
+### 8. `src/slicerenderer.h` — renderer types (55 lines)
 Defines `Polyline`, `RenderParams`, and the two-step render pipeline interface.
 
-### 7. `src/slicerenderer.cpp` — Qt drawing (130 lines)
+### 9. `src/slicerenderer.cpp` — Qt drawing (130 lines)
 Two algorithms:
 - `chainSegments()` — O(n²) greedy polyline chaining; the comment explains why chaining is necessary at all.
 - `renderLayer()` — teaches `QImage`, `QPainter`, `QPen`, `QPolygonF`, and the world→pixel coordinate transform with Y-axis flip.
 
-### 8. `src/mainwindow.h` + `src/mainwindow.cpp` — Qt UI & threading (250 lines combined)
+### 10. `src/mainwindow.h` + `src/mainwindow.cpp` — Qt UI & threading (250 lines combined)
 The most Qt-heavy file. Key concepts:
 - `Q_OBJECT`, signals, slots, `connect()`
 - Programmatic layout with `QVBoxLayout` / `QHBoxLayout`
 - `QtConcurrent::run()` and `QFutureWatcher<T>` for non-blocking background work
 - `QMetaObject::invokeMethod(..., Qt::QueuedConnection)` for safe cross-thread UI updates
 
-### 9. `CMakeLists.txt` — build system (130 lines)
+### 11. `CMakeLists.txt` — build system (130 lines)
 Every line is commented. Covers: `cmake_minimum_required`, `project`, C++ standard settings, `find_package(Qt6)`, `qt_standard_project_setup()`, `FetchContent` for tinyobjloader, `qt_add_executable`, `target_include_directories`, `target_link_libraries`, and macOS bundle metadata.
 
 ---
@@ -121,7 +135,7 @@ Every line is commented. Covers: `cmake_minimum_required`, `project`, C++ standa
 | Dependency | Version | How it arrives |
 |---|---|---|
 | **CMake** | ≥ 3.21 | Install via Homebrew: `brew install cmake` |
-| **Qt6** (Core, Gui, Widgets, Concurrent) | ≥ 6.0 (tested on 6.9.1) | `brew install qt` |
+| **Qt6** (Core, Gui, Widgets, OpenGL, OpenGLWidgets, Concurrent) | ≥ 6.0 (tested on 6.9.1) | `brew install qt` |
 | **tinyobjloader** | `release` branch | Downloaded automatically by CMake `FetchContent` at configure time — no manual install needed |
 | **Apple Clang** | ≥ 14 (Xcode ≥ 14) | Ships with Xcode Command Line Tools |
 
@@ -221,11 +235,48 @@ If a future Qt update removes the AGL reference, the stub becomes a no-op and ca
 ## Usage
 
 1. **Open** a mesh: `File → Open…` or click the **Open…** button. Supported formats: `.stl` (binary and ASCII), `.obj`.
-2. **Set slice thickness**: the vertical distance between successive cutting planes, in the mesh's native units (typically millimetres). Smaller = more detail = more output files.
-3. **Set image width**: the pixel width of each PNG. Height is computed automatically to preserve the mesh's XY aspect ratio.
-4. **Set output directory**: where the PNG files will be written. The directory is created if it doesn't exist.
-5. Click **Slice**. A progress bar tracks the two phases: *slicing* (computing intersections) and *saving* (rendering + writing PNG files).
-6. When done, the output directory will contain `slice_00000.png` through `slice_NNNNN.png`, one image per layer, ordered bottom to top.
+2. **Inspect the preview**: left-drag orbits, right/middle-drag pans, and the mouse wheel zooms.
+3. **Set slice thickness**: the vertical distance between successive cutting planes, in the mesh's native units (typically millimetres). Smaller = more detail = more output files.
+4. **Set image width**: the pixel width of each PNG. Height is computed automatically to preserve the mesh's XY aspect ratio.
+5. **Set output directory**: where the PNG files will be written. The directory is created if it doesn't exist.
+6. Click **Slice**. A progress bar tracks the two phases: *slicing* (computing intersections) and *saving* (rendering + writing PNG files).
+7. When done, the output directory will contain `slice_00000.png` through `slice_NNNNN.png`, one image per layer, ordered bottom to top.
+
+---
+
+## Known limitations
+
+cppSlicer is intentionally a learning project, not a production slicer. Current limitations:
+
+- No G-code generation, infill, supports, printer profiles, or toolpath planning.
+- No mesh repair, manifold checks, or automatic fixing for broken input geometry.
+- No model transform UI yet; meshes are sliced in their original coordinate space.
+- The 3D preview is an inspection viewport, not a full CAD renderer; it uses flat shading and does not show textures/materials.
+- Segment chaining is a readable greedy `O(n²)` algorithm, not a spatially indexed production contour builder.
+- Coplanar triangle handling is simplified to avoid duplicate contour noise.
+- Exported PNGs follow an SLA/MSLA-style black-background, white-solid convention.
+
+---
+
+## Tests
+
+The project uses [doctest](https://github.com/doctest/doctest) for small C++ tests. CMake downloads it automatically during configure, the same way it downloads `tinyobjloader`.
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH=/opt/homebrew
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+Current tests cover:
+
+- `Vec3` arithmetic and vector helpers
+- `Mesh::computeBounds`
+- basic slicer layer generation and cube slicing
+- segment chaining
+- slice image dimensions and simple black/white raster output
+
+The OpenGL preview is not covered by automated tests yet because reliable cross-platform GL testing needs a separate harness.
 
 ---
 
@@ -292,6 +343,8 @@ The comment block above each `CheckOptions` entry explains the threshold choice 
 | CMake build system, `FetchContent` | `CMakeLists.txt` |
 | Binary file I/O, endianness, `memcpy` type punning | `mesh.cpp` |
 | Single-header library pattern (`TINYOBJLOADER_IMPLEMENTATION`) | `mesh.cpp` |
+| Orbit camera matrices, panning, zooming | `arcballcamera.cpp` |
+| `QOpenGLWidget`, VBOs, VAOs, GLSL shaders, depth buffering | `meshviewer.cpp` |
 | Signed-distance plane–triangle intersection | `slicer.cpp` |
 | Linear interpolation (lerp) on mesh edges | `slicer.cpp` |
 | Degenerate geometry handling (coplanar faces, tangent vertices) | `slicer.cpp` |
@@ -304,4 +357,5 @@ The comment block above each `CheckOptions` entry explains the threshold choice 
 | Thread-safe UI updates: `QMetaObject::invokeMethod` | `mainwindow.cpp` |
 | macOS `.app` bundle, `Info.plist` metadata via CMake | `CMakeLists.txt` |
 | macOS `.tbd` framework stub format | `stubs/AGL.framework/AGL.tbd` |
+| CTest and doctest-based unit tests | `tests/` |
 | Static analysis config, cognitive complexity | `.clang-tidy` |

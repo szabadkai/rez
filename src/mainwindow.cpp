@@ -4,6 +4,8 @@
 
 #include "mainwindow.h"
 
+#include "meshviewer.h"
+
 // Qt widget headers — included here (in the .cpp) rather than in the .h to
 // keep compile times down.  Only this translation unit needs the full type.
 #include <QApplication>     // qApp — global application object
@@ -35,7 +37,7 @@ MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent)
 {
     setWindowTitle("cppSlicer");
-    setMinimumWidth(480);
+    setMinimumWidth(720);
 
     buildUI();
 
@@ -105,7 +107,20 @@ void MainWindow::buildUI() {
         mainLayout->addWidget(group);
     }
 
-    // ── Row 2: Slice settings ─────────────────────────────────────────────────
+    // ── Row 2: 3D preview ─────────────────────────────────────────────────────
+    {
+        QGroupBox* group = new QGroupBox("3D Preview", central);
+        QVBoxLayout* vbox = new QVBoxLayout(group);
+
+        // MeshViewer is intentionally a normal widget from the layout's point
+        // of view.  Internally it owns the camera and handles mouse gestures.
+        m_meshViewer = new MeshViewer(group);
+        vbox->addWidget(m_meshViewer);
+
+        mainLayout->addWidget(group, 1);
+    }
+
+    // ── Row 3: Slice settings ─────────────────────────────────────────────────
     {
         QGroupBox* group = new QGroupBox("Slice Settings", central);
         QVBoxLayout* vbox = new QVBoxLayout(group);
@@ -143,7 +158,7 @@ void MainWindow::buildUI() {
         mainLayout->addWidget(group);
     }
 
-    // ── Row 3: Output directory ───────────────────────────────────────────────
+    // ── Row 4: Output directory ───────────────────────────────────────────────
     {
         QGroupBox* group = new QGroupBox("Output Directory", central);
         QHBoxLayout* row = new QHBoxLayout(group);
@@ -163,7 +178,7 @@ void MainWindow::buildUI() {
         mainLayout->addWidget(group);
     }
 
-    // ── Row 4: Slice button ───────────────────────────────────────────────────
+    // ── Row 5: Slice button ───────────────────────────────────────────────────
     {
         m_sliceBtn = new QPushButton("Slice", central);
         m_sliceBtn->setEnabled(false);   // disabled until a mesh is loaded
@@ -175,7 +190,7 @@ void MainWindow::buildUI() {
         mainLayout->addWidget(m_sliceBtn);
     }
 
-    // ── Row 5: Progress bar ───────────────────────────────────────────────────
+    // ── Row 6: Progress bar ───────────────────────────────────────────────────
     {
         m_progressBar = new QProgressBar(central);
         m_progressBar->setRange(0, 100);
@@ -184,7 +199,7 @@ void MainWindow::buildUI() {
         mainLayout->addWidget(m_progressBar);
     }
 
-    // ── Row 6: Status label ───────────────────────────────────────────────────
+    // ── Row 7: Status label ───────────────────────────────────────────────────
     {
         m_statusLabel = new QLabel("Ready.", central);
         m_statusLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -255,6 +270,7 @@ void MainWindow::onOpenFile() {
 
     // Update UI to reflect the loaded file.
     const QFileInfo fi(path);
+    m_meshViewer->setMesh(m_mesh);
     m_fileLabel->setText(
         QString("%1  (%2 triangles)")
             .arg(fi.fileName())

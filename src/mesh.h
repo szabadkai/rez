@@ -19,6 +19,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 #include <array>    // std::array — fixed-size stack array
+#include <cmath>    // std::sqrt — used by length() and normalize()
 #include <string>   // std::string — for file paths and error messages
 #include <vector>   // std::vector — dynamic array for triangle storage
 
@@ -49,6 +50,56 @@ struct Vec3 {
     // Scalar multiplication: used for lerp — P + t*(Q-P) = P + t*delta.
     Vec3 operator*(float t)       const { return {x * t,   y * t,   z * t};   }
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Vec3 free functions — dot product, cross product, length, normalise
+//
+// These are the four fundamental operations of 3D vector mathematics.
+// They are defined as free functions (not member functions) because they
+// take two vectors symmetrically — neither is more "important" than the
+// other — and free functions make the call syntax read like the maths:
+//   dot(a, b)  instead of  a.dot(b)
+//
+// All are marked `inline` so the compiler can fold them into call sites
+// (same as the operator overloads inside the struct body).
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Dot product (inner product): a·b = |a||b|cos(θ).
+// Returns a scalar measuring how much two vectors point in the same direction.
+// Positive = same hemisphere, zero = perpendicular, negative = opposite.
+// Used everywhere: lighting (Lambert's cosine law), projections, hit testing.
+inline float dot(const Vec3& a, const Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+// Cross product: a×b = a vector perpendicular to both a and b.
+// Its magnitude equals the area of the parallelogram formed by a and b.
+// Direction follows the right-hand rule: curl fingers from a to b, thumb
+// points in the direction of a×b.
+// Used for: computing face normals, determining winding order.
+inline Vec3 cross(const Vec3& a, const Vec3& b) {
+    return {
+        a.y * b.z - a.z * b.y,   // x component
+        a.z * b.x - a.x * b.z,   // y component
+        a.x * b.y - a.y * b.x    // z component
+    };
+}
+
+// Euclidean length (magnitude): |v| = √(x² + y² + z²).
+inline float length(const Vec3& v) {
+    return std::sqrt(dot(v, v));
+}
+
+// Normalise: return a unit vector (length 1) pointing in the same direction.
+// If the input is (near-)zero-length, returns zero to avoid division by zero.
+// Normalised vectors are essential for lighting calculations — the dot product
+// of two unit vectors directly gives the cosine of the angle between them.
+inline Vec3 normalize(const Vec3& v) {
+    const float len = length(v);
+    if (len < 1e-12f) return {0.f, 0.f, 0.f};
+    const float inv = 1.f / len;
+    return {v.x * inv, v.y * inv, v.z * inv};
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Triangle — one face of the mesh

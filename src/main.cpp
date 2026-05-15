@@ -14,10 +14,21 @@
 //   4. Return the exit code from exec() to the OS.  0 = success.
 // ─────────────────────────────────────────────────────────────────────────────
 
-#include <QApplication>   // QApplication — must exist before any Qt widget
+#include <QApplication>    // QApplication — must exist before any Qt widget
+#include <QSurfaceFormat>  // QSurfaceFormat — requested OpenGL context format
 #include "mainwindow.h"
 
 int main(int argc, char* argv[]) {
+    // Request a modern OpenGL context before QApplication is constructed.
+    // QOpenGLWidget uses this default format when it creates its internal
+    // context.  OpenGL 3.2 Core is the baseline profile supported by macOS for
+    // shader-based rendering, and it is enough for VBOs/VAOs/depth testing.
+    QSurfaceFormat glFormat;
+    glFormat.setVersion(3, 2);
+    glFormat.setProfile(QSurfaceFormat::CoreProfile);
+    glFormat.setDepthBufferSize(24);
+    QSurfaceFormat::setDefaultFormat(glFormat);
+
     // QApplication processes argc/argv for Qt-specific flags (e.g. -style,
     // -platform) and removes them, leaving only application-specific args.
     QApplication app(argc, argv);
