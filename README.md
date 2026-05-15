@@ -27,13 +27,14 @@ Built primarily as a **learning aid**: every file is commented line-by-line expl
 ## What it does
 
 ```
-[ Open STL / OBJ ]  →  [ Preview mesh ]  →  [ Slice at Z intervals ]  →  [ Render to PNG ]
+[ Open STL / OBJ or sample rook ]  →  [ Preview mesh ]  →  [ Slice ]  →  [ Browse layers ]  →  [ Export PNG ]
 ```
 
-1. **Load** a binary or ASCII STL file, or a Wavefront OBJ file.
-2. **Preview** — inspect the loaded mesh in a simple orbit/pan/zoom viewport.
+1. **Load** a binary or ASCII STL file, a Wavefront OBJ file, or the bundled sample rook.
+2. **Preview** — inspect the loaded mesh in an orbit/pan/zoom OpenGL viewport.
 3. **Slice** — cut the mesh with a series of horizontal planes spaced `thickness` mm apart. Each plane that intersects the mesh produces a set of line segments tracing the cross-section boundary.
-4. **Render** — chain the segments into polylines and draw them onto a black SLA-style canvas with Qt's `QPainter`. Save each layer as `slice_00000.png`, `slice_00001.png`, etc.
+4. **Browse** — scroll through the generated cross-sections in the Layer Preview panel.
+5. **Render** — chain the segments into polylines and draw them onto a black SLA-style canvas with Qt's `QPainter`. Save each layer as `slice_00000.png`, `slice_00001.png`, etc.
 
 Everything heavy (slicing + saving hundreds of files) runs on a background thread via `QtConcurrent` so the UI never freezes.
 
@@ -44,17 +45,20 @@ Everything heavy (slicing + saving hundreds of files) runs on a background threa
 ```
 cppSlicer/
 ├── CMakeLists.txt          ← build system (CMake)
+├── samples/
+│   └── models/
+│       └── chess-rook.stl  ← bundled sample mesh
 ├── stubs/
 │   └── AGL.framework/
 │       └── AGL.tbd         ← macOS linker stub (see AGL workaround)
 └── src/
-    ├── main.cpp            ← entry point: QApplication + event loop
-    ├── mesh.h / mesh.cpp   ← Vec3, Triangle, BoundingBox, STL/OBJ loaders
+    ├── main.cpp                    ← entry point: QApplication + event loop
+    ├── mesh.h / mesh.cpp           ← Vec3, Triangle, BoundingBox, STL/OBJ loaders
     ├── arcballcamera.h / arcballcamera.cpp  ← orbit/pan/zoom camera math
     ├── meshviewer.h / meshviewer.cpp        ← educational 3D mesh preview
-    ├── slicer.h / slicer.cpp        ← plane-triangle intersection algorithm
-    ├── slicerenderer.h / slicerenderer.cpp  ← segment chaining + QPainter
-    └── mainwindow.h / mainwindow.cpp        ← Qt Widgets UI + threading
+    ├── slicer.h / slicer.cpp               ← plane-triangle intersection algorithm
+    ├── slicerenderer.h / slicerenderer.cpp ← segment chaining + QPainter
+    └── mainwindow.h / mainwindow.cpp       ← Qt Widgets UI + threading
 ```
 
 ### Data flow (one sentence per layer)
@@ -74,7 +78,10 @@ SliceRenderer::chainSegments
     greedy O(n²) endpoint-matching → std::vector<Polyline>
 
 SliceRenderer::renderLayer
-    QPainter draws polylines onto QImage  →  QImage::save("slice_N.png")
+    QPainter draws polylines onto QImage  →  preview pixmap and QImage::save("slice_N.png")
+
+MainWindow
+    keeps the last std::vector<Layer> in memory so the sidebar slider can preview layers
 ```
 
 ---
@@ -234,13 +241,14 @@ If a future Qt update removes the AGL reference, the stub becomes a no-op and ca
 
 ## Usage
 
-1. **Open** a mesh: `File → Open…` or click the **Open…** button. Supported formats: `.stl` (binary and ASCII), `.obj`.
+1. **Open** a mesh: `File → Open…` or click **Open Mesh…**. Supported formats: `.stl` (binary and ASCII), `.obj`. You can also click **Load Sample Rook** to use the bundled `samples/models/chess-rook.stl`.
 2. **Inspect the preview**: left-drag orbits, right/middle-drag pans, and the mouse wheel zooms.
 3. **Set slice thickness**: the vertical distance between successive cutting planes, in the mesh's native units (typically millimetres). Smaller = more detail = more output files.
 4. **Set image width**: the pixel width of each PNG. Height is computed automatically to preserve the mesh's XY aspect ratio.
 5. **Set output directory**: where the PNG files will be written. The directory is created if it doesn't exist.
-6. Click **Slice**. A progress bar tracks the two phases: *slicing* (computing intersections) and *saving* (rendering + writing PNG files).
+6. Click **Export Slices**. A progress bar tracks the two phases: *slicing* (computing intersections) and *saving* (rendering + writing PNG files).
 7. When done, the output directory will contain `slice_00000.png` through `slice_NNNNN.png`, one image per layer, ordered bottom to top.
+8. Use the **Layer Preview** slider to scroll through the generated cross-sections inside the app.
 
 ---
 
@@ -351,7 +359,9 @@ The comment block above each `CheckOptions` entry explains the threshold choice 
 | Greedy O(n²) polyline chaining | `slicerenderer.cpp` |
 | World-to-pixel coordinate transform + Y-axis flip | `slicerenderer.cpp` |
 | `QPainter`, `QImage`, `QPen`, `QPolygonF` | `slicerenderer.cpp` |
-| Qt Widgets programmatic layout (`QVBoxLayout`, `QHBoxLayout`) | `mainwindow.cpp` |
+| Qt Widgets programmatic layout (`QVBoxLayout`, `QHBoxLayout`, `QGridLayout`) | `mainwindow.cpp` |
+| Viewer/sidebar application layout and Qt stylesheet polish | `mainwindow.cpp` |
+| Layer preview slider backed by generated `Layer` data | `mainwindow.cpp` |
 | Qt signal/slot system, `Q_OBJECT`, `connect()` | `mainwindow.h/cpp` |
 | Off-thread work: `QtConcurrent::run()` + `QFutureWatcher<T>` | `mainwindow.cpp` |
 | Thread-safe UI updates: `QMetaObject::invokeMethod` | `mainwindow.cpp` |

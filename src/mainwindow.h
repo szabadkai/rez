@@ -39,12 +39,18 @@ class QLabel;
 class QLineEdit;
 class QProgressBar;
 class QPushButton;
+class QSlider;
 class QSpinBox;
 QT_END_NAMESPACE
 
 namespace cppSlicer {
 
 class MeshViewer;
+
+struct SliceJobResult {
+    bool ok = false;
+    std::vector<Layer> layers;
+};
 
 class MainWindow : public QMainWindow {
     // Q_OBJECT is a mandatory macro for any class that uses Qt signals/slots.
@@ -64,6 +70,9 @@ private slots:
     // Called when the user clicks "Open…" to pick a 3D file.
     void onOpenFile();
 
+    // Called when the user clicks "Load Sample Rook".
+    void onLoadSampleModel();
+
     // Called when the user clicks "Browse…" to pick an output directory.
     void onBrowseOutputDir();
 
@@ -72,6 +81,9 @@ private slots:
 
     // Called by m_watcher when the background slice job finishes.
     void onSliceFinished();
+
+    // Called when the user moves the layer preview slider.
+    void onLayerSliderChanged(int value);
 
 private:
     // ── UI construction ───────────────────────────────────────────────────────
@@ -84,6 +96,13 @@ private:
     // Update the status label text.
     void updateStatus(const QString& msg);
 
+    // Shared loader used by both file dialog and bundled sample model.
+    bool loadMeshFromPath(const QString& path);
+
+    // Layer preview helpers.
+    void resetLayerPreview();
+    void updateLayerPreview(int layerIndex);
+
     // ── Widget pointers ───────────────────────────────────────────────────────
     // These are raw pointers managed by Qt's parent-child ownership system.
     // When a parent widget is destroyed, it deletes all its children.
@@ -91,23 +110,29 @@ private:
 
     QLabel*        m_fileLabel     = nullptr;  // shows current file name
     MeshViewer*    m_meshViewer    = nullptr;  // interactive 3D mesh preview
+    QPushButton*   m_sampleBtn     = nullptr;  // loads bundled rook model
     QDoubleSpinBox* m_thicknessBox = nullptr;  // slice thickness in mm
     QSpinBox*      m_resolutionBox = nullptr;  // output image width in px
     QLineEdit*     m_outDirEdit    = nullptr;  // output directory path
     QPushButton*   m_browseBtn     = nullptr;  // "Browse…" button
     QPushButton*   m_sliceBtn      = nullptr;  // "Slice" button
     QProgressBar*  m_progressBar   = nullptr;  // progress during slicing
+    QLabel*        m_layerPreviewLabel = nullptr; // rendered layer image
+    QLabel*        m_layerInfoLabel = nullptr;    // current layer / Z text
+    QSlider*       m_layerSlider = nullptr;       // scrolls generated layers
     QLabel*        m_statusLabel   = nullptr;  // status text at the bottom
 
     // ── Application data ──────────────────────────────────────────────────────
-    Mesh    m_mesh;             // the currently loaded 3D mesh
-    int     m_totalLayers = 0;  // filled in when the slicer reports total count
+    Mesh m_mesh;                       // the currently loaded 3D mesh
+    std::vector<Layer> m_layers;       // last generated layers for preview
+    RenderParams m_lastRenderParams;   // render settings used for preview
+    int  m_totalLayers = 0;            // filled in when the slicer reports total count
 
     // QFutureWatcher<T> monitors a QFuture<T> returned by QtConcurrent::run().
     // It emits finished() when the job completes, allowing us to retrieve the
     // result on the main thread without polling.
-    // T = bool (our slice-and-save function returns true/false for success).
-    QFutureWatcher<bool> m_watcher;
+    // T = SliceJobResult (success flag + generated layers for preview).
+    QFutureWatcher<SliceJobResult> m_watcher;
 };
 
 } // namespace cppSlicer

@@ -138,6 +138,10 @@ qt_add_executable(cppSlicer
 # With this, files can write:  #include "mesh.h"  instead of  #include "../src/mesh.h"
 target_include_directories(cppSlicer PRIVATE src)
 
+target_compile_definitions(cppSlicer PRIVATE
+    CPPSLICER_SAMPLE_MODEL_PATH="${CMAKE_SOURCE_DIR}/samples/models/chess-rook.stl"
+)
+
 # Link our executable against the libraries it needs.
 #   PRIVATE means these are implementation details — not exposed to anything
 #   that might depend on cppSlicer (irrelevant for an executable, but good habit).
